@@ -1,30 +1,29 @@
-
 import javax.swing.*;
 import java.awt.*;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
+import java.util.Set;
+
+import io.github.wolfraam.chessgame.ChessGame;
+import io.github.wolfraam.chessgame.board.Piece;
+import io.github.wolfraam.chessgame.board.PieceType;
+import io.github.wolfraam.chessgame.board.Side;
+import io.github.wolfraam.chessgame.board.Square;
+import io.github.wolfraam.chessgame.move.Move;
+import io.github.wolfraam.chessgame.notation.NotationType;
+import io.github.wolfraam.chessgame.result.ChessGameResultType;
 
 public class ChessBoard extends JPanel {
 
-    private final String[][] pieces = {
-            {"♜", "♞", "♝", "♛", "♚", "♝", "♞", "♜"},
-            {"♟", "♟", "♟", "♟", "♟", "♟", "♟", "♟"},
-            {"", "", "", "", "", "", "", ""},
-            {"", "", "", "", "", "", "", ""},
-            {"", "", "", "", "", "", "", ""},
-            {"", "", "", "", "", "", "", ""},
-            {"♙", "♙", "♙", "♙", "♙", "♙", "♙", "♙"},
-            {"♖", "♘", "♗", "♕", "♔", "♗", "♘", "♖"}
-    };
+    private final ChessGame game = new ChessGame();
 
     private int selectedRow = -1;
     private int selectedCol = -1;
 
-    private boolean whiteTurn = true;
-
     private final Color lightColor = new Color(240, 217, 181);
     private final Color darkColor = new Color(181, 136, 99);
     private final Color selectedColor = new Color(255, 215, 0);
+    private final Color legalMoveColor = new Color(120, 190, 120);
 
     private JLabel statusLabel;
     private JTextArea moveHistory;
@@ -56,33 +55,40 @@ public class ChessBoard extends JPanel {
 
         for (int row = 0; row < 8; row++) {
             for (int col = 0; col < 8; col++) {
-                JPanel square = new JPanel(new BorderLayout());
+
+                JPanel squarePanel = new JPanel(new BorderLayout());
 
                 if ((row + col) % 2 == 0) {
-                    square.setBackground(lightColor);
+                    squarePanel.setBackground(lightColor);
                 } else {
-                    square.setBackground(darkColor);
+                    squarePanel.setBackground(darkColor);
                 }
 
                 if (row == selectedRow && col == selectedCol) {
-                    square.setBorder(BorderFactory.createLineBorder(selectedColor, 4));
+                    squarePanel.setBorder(
+                            BorderFactory.createLineBorder(selectedColor, 4));
+                } else if (isLegalDestination(row, col)) {
+                    squarePanel.setBorder(
+                            BorderFactory.createLineBorder(legalMoveColor, 4));
                 }
 
-                JLabel pieceLabel = new JLabel(pieces[row][col], SwingConstants.CENTER);
+                String piece = getPieceAt(row, col);
+
+                JLabel pieceLabel = new JLabel(piece, SwingConstants.CENTER);
                 pieceLabel.setFont(new Font("Segoe UI Symbol", Font.PLAIN, 42));
-                square.add(pieceLabel, BorderLayout.CENTER);
+                squarePanel.add(pieceLabel, BorderLayout.CENTER);
 
                 int clickedRow = row;
                 int clickedCol = col;
 
-                square.addMouseListener(new MouseAdapter() {
+                squarePanel.addMouseListener(new MouseAdapter() {
                     @Override
                     public void mouseClicked(MouseEvent e) {
                         handleClick(clickedRow, clickedCol);
                     }
                 });
 
-                squaresPanel.add(square);
+                squaresPanel.add(squarePanel);
             }
         }
 
@@ -90,205 +96,50 @@ public class ChessBoard extends JPanel {
         squaresPanel.repaint();
     }
 
-    private void handleClick(int row, int col) {
+    private String getPieceAt(int row, int col) {
+        Square square = getLibrarySquare(row, col);
+        Piece piece = game.getPiece(square);
 
-        // If no piece is currently selected
-        if (selectedRow == -1) {
-
-            // Only allow selecting a piece belonging to the current player
-            if (!pieces[row][col].isEmpty()
-                    && isWhitePiece(pieces[row][col]) == whiteTurn) {
-
-                selectedRow = row;
-                selectedCol = col;
-            }
-
-        } else {
-
-            // Clicking another piece belonging to the current player selects it
-            if (!pieces[row][col].isEmpty()
-                    && isWhitePiece(pieces[row][col]) == whiteTurn) {
-
-                selectedRow = row;
-                selectedCol = col;
-
-            } else if (isLegalMove(selectedRow, selectedCol, row, col)) {
-
-                String piece = pieces[selectedRow][selectedCol];
-                String capturedPiece = pieces[row][col];
-
-                String move = getSquareName(selectedRow, selectedCol)
-                        + " - " + getSquareName(row, col);
-
-                if (!capturedPiece.isEmpty()) {
-                    move += " (captured " + capturedPiece + ")";
-                }
-
-                pieces[row][col] = piece;
-                pieces[selectedRow][selectedCol] = "";
-
-                moveHistory.append(move + "\n");
-
-                // Switch turns after a successful move
-                whiteTurn = !whiteTurn;
-
-                // Update the status to show whose turn it is
-                statusLabel.setText(whiteTurn ? "White's turn" : "Black's turn");
-
-                selectedRow = -1;
-                selectedCol = -1;
-
-            } else {
-
-                // Invalid move: deselect the piece
-                selectedRow = -1;
-                selectedCol = -1;
-            }
+        if (piece == null) {
+            return "";
         }
 
-        drawBoard();
+        return getUnicodePiece(piece.fenCharacter);
     }
 
-    private boolean isLegalMove(int startRow, int startCol, int endRow, int endCol) {
-
-        String piece = pieces[startRow][startCol];
-
-        if (piece.isEmpty()) {
-            return false;
-        }
-
-        if (startRow == endRow && startCol == endCol) {
-            return false;
-        }
-
-        if (!pieces[endRow][endCol].isEmpty()
-                && isWhitePiece(piece) == isWhitePiece(pieces[endRow][endCol])) {
-            return false;
-        }
-
-        switch (piece) {
-            case "♙":
-                return isWhitePawnMove(startRow, startCol, endRow, endCol);
-
-            case "♟":
-                return isBlackPawnMove(startRow, startCol, endRow, endCol);
-
-            case "♖":
-            case "♜":
-                return (startRow == endRow || startCol == endCol)
-                        && pathIsClear(startRow, startCol, endRow, endCol);
-
-            case "♗":
-            case "♝":
-                return Math.abs(endRow - startRow) == Math.abs(endCol - startCol)
-                        && pathIsClear(startRow, startCol, endRow, endCol);
-
-            case "♕":
-            case "♛":
-                boolean straight = startRow == endRow || startCol == endCol;
-                boolean diagonal = Math.abs(endRow - startRow)
-                        == Math.abs(endCol - startCol);
-
-                return (straight || diagonal)
-                        && pathIsClear(startRow, startCol, endRow, endCol);
-
-            case "♘":
-            case "♞":
-                int rowDifference = Math.abs(endRow - startRow);
-                int colDifference = Math.abs(endCol - startCol);
-
-                return (rowDifference == 2 && colDifference == 1)
-                        || (rowDifference == 1 && colDifference == 2);
-
-            case "♔":
-            case "♚":
-                return Math.abs(endRow - startRow) <= 1
-                        && Math.abs(endCol - startCol) <= 1;
-
+    private String getUnicodePiece(char fenCharacter) {
+        switch (fenCharacter) {
+            case 'K':
+                return "♔";
+            case 'Q':
+                return "♕";
+            case 'R':
+                return "♖";
+            case 'B':
+                return "♗";
+            case 'N':
+                return "♘";
+            case 'P':
+                return "♙";
+            case 'k':
+                return "♚";
+            case 'q':
+                return "♛";
+            case 'r':
+                return "♜";
+            case 'b':
+                return "♝";
+            case 'n':
+                return "♞";
+            case 'p':
+                return "♟";
             default:
-                return false;
+                return "";
         }
     }
 
-    private boolean isWhitePawnMove(int startRow, int startCol, int endRow, int endCol) {
-
-        // White pawns move upward
-        if (startCol == endCol && pieces[endRow][endCol].isEmpty()) {
-
-            // Move one square forward
-            if (endRow == startRow - 1) {
-                return true;
-            }
-
-            // Move two squares forward from starting position
-            if (startRow == 6 && endRow == 4
-                    && pieces[5][startCol].isEmpty()) {
-                return true;
-            }
-        }
-
-        // White pawn captures diagonally
-        if (endRow == startRow - 1
-                && Math.abs(endCol - startCol) == 1
-                && !pieces[endRow][endCol].isEmpty()
-                && !isWhitePiece(pieces[endRow][endCol])) {
-            return true;
-        }
-
-        return false;
-    }
-
-    private boolean isBlackPawnMove(int startRow, int startCol, int endRow, int endCol) {
-
-        // Black pawns move downward
-        if (startCol == endCol && pieces[endRow][endCol].isEmpty()) {
-
-            // Move one square forward
-            if (endRow == startRow + 1) {
-                return true;
-            }
-
-            // Move two squares forward from starting position
-            if (startRow == 1 && endRow == 3
-                    && pieces[2][startCol].isEmpty()) {
-                return true;
-            }
-        }
-
-        // Black pawn captures diagonally
-        if (endRow == startRow + 1
-                && Math.abs(endCol - startCol) == 1
-                && !pieces[endRow][endCol].isEmpty()
-                && isWhitePiece(pieces[endRow][endCol])) {
-            return true;
-        }
-
-        return false;
-    }
-
-    private boolean pathIsClear(int startRow, int startCol, int endRow, int endCol) {
-
-        int rowStep = Integer.compare(endRow, startRow);
-        int colStep = Integer.compare(endCol, startCol);
-
-        int currentRow = startRow + rowStep;
-        int currentCol = startCol + colStep;
-
-        while (currentRow != endRow || currentCol != endCol) {
-
-            if (!pieces[currentRow][currentCol].isEmpty()) {
-                return false;
-            }
-
-            currentRow += rowStep;
-            currentCol += colStep;
-        }
-
-        return true;
-    }
-
-    private boolean isWhitePiece(String piece) {
-        return "♙♖♘♗♕♔".contains(piece);
+    private Square getLibrarySquare(int row, int col) {
+        return Square.fromName(getSquareName(row, col));
     }
 
     private String getSquareName(int row, int col) {
@@ -296,5 +147,214 @@ public class ChessBoard extends JPanel {
         int rank = 8 - row;
 
         return "" + file + rank;
+    }
+
+    private boolean isLegalDestination(int row, int col) {
+        if (selectedRow == -1) {
+            return false;
+        }
+
+        Square selectedSquare = getLibrarySquare(selectedRow, selectedCol);
+        Square targetSquare = getLibrarySquare(row, col);
+
+        Set<Move> legalMoves = game.getLegalMoves(selectedSquare);
+
+        for (Move move : legalMoves) {
+            if (move.to.equals(targetSquare)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private void handleClick(int row, int col) {
+
+        if (game.getGameResultType() != null) {
+            return;
+        }
+
+        Square clickedSquare = getLibrarySquare(row, col);
+        Piece clickedPiece = game.getPiece(clickedSquare);
+        Side currentSide = game.getSideToMove();
+
+        // Select a piece belonging to the player whose turn it is
+        if (selectedRow == -1) {
+
+            if (clickedPiece != null && clickedPiece.side == currentSide) {
+                selectedRow = row;
+                selectedCol = col;
+            }
+
+        } else {
+
+            Square selectedSquare = getLibrarySquare(selectedRow, selectedCol);
+
+            // Clicking another piece belonging to the current player selects it
+            if (clickedPiece != null && clickedPiece.side == currentSide) {
+
+                selectedRow = row;
+                selectedCol = col;
+
+            } else {
+
+                Set<Move> legalMoves = game.getLegalMoves(selectedSquare);
+
+                Move chosenMove = null;
+
+                for (Move move : legalMoves) {
+                    if (move.to.equals(clickedSquare)) {
+                        chosenMove = move;
+                        break;
+                    }
+                }
+
+                if (chosenMove != null) {
+                    makeMove(selectedSquare, clickedSquare, legalMoves);
+                } else {
+                    selectedRow = -1;
+                    selectedCol = -1;
+                }
+            }
+        }
+
+        updateStatus();
+        drawBoard();
+    }
+
+    private void makeMove(Square from, Square to, Set<Move> legalMoves) {
+
+        Move chosenMove = null;
+
+        // Check whether the move requires pawn promotion
+        for (Move move : legalMoves) {
+            if (move.to.equals(to)) {
+
+                if (move.promotion == null) {
+                    chosenMove = move;
+                    break;
+                }
+            }
+        }
+
+        // If there are multiple promotion options, ask the player
+        if (chosenMove == null) {
+            chosenMove = choosePromotionMove(to, legalMoves);
+        }
+
+        if (chosenMove == null) {
+            return;
+        }
+
+        String notation = game.getNotation(NotationType.SAN, chosenMove);
+        int moveNumber = game.getMoves().size();
+
+        if (moveNumber % 2 == 0) {
+            moveHistory.append((moveNumber / 2 + 1) + ". " + notation + " ");
+        } else {
+            moveHistory.append(notation + "\n");
+        }
+
+        game.playMove(chosenMove);
+
+        selectedRow = -1;
+        selectedCol = -1;
+
+        moveHistory.setCaretPosition(moveHistory.getDocument().getLength());
+    }
+
+    private Move choosePromotionMove(Square to, Set<Move> legalMoves) {
+
+        Move queenMove = null;
+        Move rookMove = null;
+        Move bishopMove = null;
+        Move knightMove = null;
+
+        for (Move move : legalMoves) {
+            if (!move.to.equals(to) || move.promotion == null) {
+                continue;
+            }
+
+            if (move.promotion == PieceType.QUEEN) {
+                queenMove = move;
+            } else if (move.promotion == PieceType.ROOK) {
+                rookMove = move;
+            } else if (move.promotion == PieceType.BISHOP) {
+                bishopMove = move;
+            } else if (move.promotion == PieceType.KNIGHT) {
+                knightMove = move;
+            }
+        }
+
+        if (queenMove == null) {
+            return null;
+        }
+
+        String[] options = {"Queen", "Rook", "Bishop", "Knight"};
+
+        int choice = JOptionPane.showOptionDialog(
+                this,
+                "Choose a promotion piece:",
+                "Pawn Promotion",
+                JOptionPane.DEFAULT_OPTION,
+                JOptionPane.QUESTION_MESSAGE,
+                null,
+                options,
+                options[0]
+        );
+
+        if (choice == 0) {
+            return queenMove;
+        } else if (choice == 1) {
+            return rookMove;
+        } else if (choice == 2) {
+            return bishopMove;
+        } else if (choice == 3) {
+            return knightMove;
+        }
+
+        return null;
+    }
+
+    private void updateStatus() {
+
+        ChessGameResultType result = game.getGameResultType();
+
+        if (result == ChessGameResultType.WHITE_WINS) {
+            statusLabel.setText("Checkmate — White wins!");
+            return;
+        }
+
+        if (result == ChessGameResultType.BLACK_WINS) {
+            statusLabel.setText("Checkmate — Black wins!");
+            return;
+        }
+
+        if (result == ChessGameResultType.DRAW) {
+
+            String drawReason = "Draw";
+
+            if (game.getGameResult() != null
+                    && game.getGameResult().drawType != null) {
+
+                drawReason = game.getGameResult().drawType
+                        .toString()
+                        .replace("_", " ")
+                        .toLowerCase();
+            }
+
+            statusLabel.setText("Game drawn — " + drawReason);
+            return;
+        }
+
+        String turn = game.getSideToMove() == Side.WHITE
+                ? "White's turn"
+                : "Black's turn";
+
+        if (game.isKingAttacked()) {
+            turn += " — CHECK!";
+        }
+
+        statusLabel.setText(turn);
     }
 }
