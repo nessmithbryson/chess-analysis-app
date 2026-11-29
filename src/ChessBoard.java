@@ -1,3 +1,4 @@
+
 import javax.swing.*;
 import java.awt.*;
 import java.awt.event.MouseAdapter;
@@ -26,15 +27,30 @@ public class ChessBoard extends JPanel {
     private final Color legalMoveColor = new Color(120, 190, 120);
 
     private JLabel statusLabel;
+    private JLabel analysisLabel;
+    private JButton analyzeButton;
     private JTextArea moveHistory;
     private JPanel squaresPanel;
 
     public ChessBoard() {
         setLayout(new BorderLayout());
 
+        JPanel topPanel = new JPanel(new GridLayout(3, 1));
+
         statusLabel = new JLabel("White's turn", SwingConstants.CENTER);
         statusLabel.setFont(new Font("Arial", Font.BOLD, 18));
-        add(statusLabel, BorderLayout.NORTH);
+        topPanel.add(statusLabel);
+
+        analyzeButton = new JButton("Analyze Position");
+        analyzeButton.addActionListener(e -> analyzePosition());
+        topPanel.add(analyzeButton);
+
+        analysisLabel = new JLabel("Click Analyze Position to analyze the current board",
+                SwingConstants.CENTER);
+        analysisLabel.setFont(new Font("Arial", Font.PLAIN, 14));
+        topPanel.add(analysisLabel);
+
+        add(topPanel, BorderLayout.NORTH);
 
         squaresPanel = new JPanel(new GridLayout(8, 8));
         drawBoard();
@@ -48,6 +64,52 @@ public class ChessBoard extends JPanel {
         JScrollPane scrollPane = new JScrollPane(moveHistory);
         scrollPane.setPreferredSize(new Dimension(180, 0));
         add(scrollPane, BorderLayout.EAST);
+    }
+
+    private void analyzePosition() {
+        analyzeButton.setEnabled(false);
+        analysisLabel.setText("Analyzing position...");
+
+        String fen = game.getFen();
+
+        SwingWorker<StockfishEngine.AnalysisResult, Void> worker =
+                new SwingWorker<>() {
+
+                    @Override
+                    protected StockfishEngine.AnalysisResult doInBackground()
+                            throws Exception {
+
+                        StockfishEngine engine = new StockfishEngine();
+
+                        try {
+                            return engine.analyzePosition(fen, 15);
+                        } finally {
+                            engine.close();
+                        }
+                    }
+
+                    @Override
+                    protected void done() {
+                        analyzeButton.setEnabled(true);
+
+                        try {
+                            StockfishEngine.AnalysisResult result = get();
+
+                            analysisLabel.setText(
+                                    "Best move: " + result.getBestMove()
+                                            + " | Evaluation: "
+                                            + result.getEvaluation()
+                            );
+
+                        } catch (Exception ex) {
+                            analysisLabel.setText("Analysis failed: "
+                                    + ex.getMessage());
+                            ex.printStackTrace();
+                        }
+                    }
+                };
+
+        worker.execute();
     }
 
     private void drawBoard() {
@@ -178,7 +240,6 @@ public class ChessBoard extends JPanel {
         Piece clickedPiece = game.getPiece(clickedSquare);
         Side currentSide = game.getSideToMove();
 
-        // Select a piece belonging to the player whose turn it is
         if (selectedRow == -1) {
 
             if (clickedPiece != null && clickedPiece.side == currentSide) {
@@ -190,7 +251,6 @@ public class ChessBoard extends JPanel {
 
             Square selectedSquare = getLibrarySquare(selectedRow, selectedCol);
 
-            // Clicking another piece belonging to the current player selects it
             if (clickedPiece != null && clickedPiece.side == currentSide) {
 
                 selectedRow = row;
@@ -226,8 +286,8 @@ public class ChessBoard extends JPanel {
 
         Move chosenMove = null;
 
-        // Check whether the move requires pawn promotion
         for (Move move : legalMoves) {
+
             if (move.to.equals(to)) {
 
                 if (move.promotion == null) {
@@ -237,7 +297,6 @@ public class ChessBoard extends JPanel {
             }
         }
 
-        // If there are multiple promotion options, ask the player
         if (chosenMove == null) {
             chosenMove = choosePromotionMove(to, legalMoves);
         }
