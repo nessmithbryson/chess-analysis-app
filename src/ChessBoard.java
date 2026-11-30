@@ -21,36 +21,59 @@ public class ChessBoard extends JPanel {
     private int selectedRow = -1;
     private int selectedCol = -1;
 
+    private int bestFromRow = -1;
+    private int bestFromCol = -1;
+    private int bestToRow = -1;
+    private int bestToCol = -1;
+
+    private int analysisVersion = 0;
+
     private final Color lightColor = new Color(240, 217, 181);
     private final Color darkColor = new Color(181, 136, 99);
     private final Color selectedColor = new Color(255, 215, 0);
     private final Color legalMoveColor = new Color(120, 190, 120);
+    private final Color bestMoveColor = new Color(40, 190, 80);
+    private final Color bestDestinationColor = new Color(145, 220, 145);
 
     private JLabel statusLabel;
     private JLabel analysisLabel;
-    private JButton analyzeButton;
     private JTextArea moveHistory;
     private JPanel squaresPanel;
+    private EvaluationBar evaluationBar;
 
     public ChessBoard() {
         setLayout(new BorderLayout());
 
-        JPanel topPanel = new JPanel(new GridLayout(3, 1));
+        JPanel topPanel = new JPanel(new BorderLayout());
 
         statusLabel = new JLabel("White's turn", SwingConstants.CENTER);
         statusLabel.setFont(new Font("Arial", Font.BOLD, 18));
-        topPanel.add(statusLabel);
+        topPanel.add(statusLabel, BorderLayout.NORTH);
 
-        analyzeButton = new JButton("Analyze Position");
-        analyzeButton.addActionListener(e -> analyzePosition());
-        topPanel.add(analyzeButton);
-
-        analysisLabel = new JLabel("Click Analyze Position to analyze the current board",
-                SwingConstants.CENTER);
+        analysisLabel = new JLabel("Stockfish is analyzing...", SwingConstants.CENTER);
         analysisLabel.setFont(new Font("Arial", Font.PLAIN, 14));
-        topPanel.add(analysisLabel);
+        topPanel.add(analysisLabel, BorderLayout.CENTER);
 
-        add(topPanel, BorderLayout.NORTH);
+        evaluationBar = new EvaluationBar();
+
+        JPanel evaluationPanel = new JPanel(new BorderLayout(5, 0));
+        evaluationPanel.setBorder(BorderFactory.createEmptyBorder(8, 10, 8, 10));
+
+        JLabel whiteLabel = new JLabel("White");
+        whiteLabel.setFont(new Font("Arial", Font.BOLD, 12));
+
+        JLabel blackLabel = new JLabel("Black");
+        blackLabel.setFont(new Font("Arial", Font.BOLD, 12));
+
+        evaluationPanel.add(whiteLabel, BorderLayout.WEST);
+        evaluationPanel.add(evaluationBar, BorderLayout.CENTER);
+        evaluationPanel.add(blackLabel, BorderLayout.EAST);
+
+        JPanel header = new JPanel(new BorderLayout());
+        header.add(topPanel, BorderLayout.NORTH);
+        header.add(evaluationPanel, BorderLayout.SOUTH);
+
+        add(header, BorderLayout.NORTH);
 
         squaresPanel = new JPanel(new GridLayout(8, 8));
         drawBoard();
@@ -64,13 +87,18 @@ public class ChessBoard extends JPanel {
         JScrollPane scrollPane = new JScrollPane(moveHistory);
         scrollPane.setPreferredSize(new Dimension(180, 0));
         add(scrollPane, BorderLayout.EAST);
+
+        SwingUtilities.invokeLater(this::analyzePosition);
     }
 
     private void analyzePosition() {
-        analyzeButton.setEnabled(false);
-        analysisLabel.setText("Analyzing position...");
-
+        int currentVersion = ++analysisVersion;
         String fen = game.getFen();
+
+        clearBestMoveHighlight();
+
+        analysisLabel.setText("Stockfish is analyzing...");
+        drawBoard();
 
         SwingWorker<StockfishEngine.AnalysisResult, Void> worker =
                 new SwingWorker<>() {
@@ -90,16 +118,30 @@ public class ChessBoard extends JPanel {
 
                     @Override
                     protected void done() {
-                        analyzeButton.setEnabled(true);
+                        if (currentVersion != analysisVersion) {
+                            return;
+                        }
 
                         try {
                             StockfishEngine.AnalysisResult result = get();
 
+                            String bestMove = result.getBestMove();
+                            String evaluation = result.getEvaluation();
+
+                            updateBestMoveHighlight(bestMove);
+
+                            double whiteEvaluation =
+                                    getWhiteEvaluation(evaluation, fen);
+
+                            evaluationBar.setEvaluation(whiteEvaluation);
+
                             analysisLabel.setText(
-                                    "Best move: " + result.getBestMove()
-                                            + " | Evaluation: "
-                                            + result.getEvaluation()
+                                    "Best move: " + bestMove
+                                            + "     Evaluation: "
+                                            + formatEvaluation(whiteEvaluation)
                             );
+
+                            drawBoard();
 
                         } catch (Exception ex) {
                             analysisLabel.setText("Analysis failed: "
@@ -112,41 +154,134 @@ public class ChessBoard extends JPanel {
         worker.execute();
     }
 
+    private String formatEvaluation(double evaluation) {
+        if (evaluation > 0) {
+            return "+" + String.format("%.2f", evaluation);
+        }
+
+        return String.format("%.2f", evaluation);
+    }
+
+    private void updateBestMoveHighlight(String bestMove) {
+        if (bestMove == null || bestMove.length() < 4
+                || bestMove.equals("0000")) {
+            return;
+        }
+
+        try {
+            bestFromCol = bestMove.charAt(0) - 'a';
+            bestFromRow = 8 - Character.getNumericValue(bestMove.charAt(1));
+
+            bestToCol = bestMove.charAt(2) - 'a';
+            bestToRow = 8 - Character.getNumericValue(bestMove.charAt(3));
+
+            if (bestFromRow < 0 || bestFromRow > 7
+                    || bestToRow < 0 || bestToRow > 7
+                    || bestFromCol < 0 || bestFromCol > 7
+                    || bestToCol < 0 || bestToCol > 7) {
+                clearBestMoveHighlight();
+            }
+
+        } catch (Exception ex) {
+            clearBestMoveHighlight();
+        }
+    }
+
+    private void clearBestMoveHighlight() {
+        bestFromRow = -1;
+        bestFromCol = -1;
+        bestToRow = -1;
+        bestToCol = -1;
+    }
+
+    private double getWhiteEvaluation(String evaluation, String fen) {
+        try {
+            double score;
+
+            if (evaluation.startsWith("Mate in ")) {
+                score = evaluation.substring(8).startsWith("-") ? -10 : 10;
+            } else {
+                score = Double.parseDouble(evaluation);
+            }
+
+            String[] fenParts = fen.split(" ");
+
+            if (fenParts.length > 1 && fenParts[1].equals("b")) {
+                score = -score;
+            }
+
+            return score;
+
+        } catch (Exception ex) {
+            return 0;
+        }
+    }
+
+
     private void drawBoard() {
         squaresPanel.removeAll();
 
         for (int row = 0; row < 8; row++) {
             for (int col = 0; col < 8; col++) {
 
-                JPanel squarePanel = new JPanel(new BorderLayout());
+                final int currentRow = row;
+                final int currentCol = col;
 
-                if ((row + col) % 2 == 0) {
-                    squarePanel.setBackground(lightColor);
-                } else {
-                    squarePanel.setBackground(darkColor);
+                boolean isBestFrom = row == bestFromRow && col == bestFromCol;
+                boolean isBestTo = row == bestToRow && col == bestToCol;
+                boolean isSelected = row == selectedRow && col == selectedCol;
+                boolean isLegal = isLegalDestination(row, col);
+
+                Color squareColor = (row + col) % 2 == 0
+                        ? lightColor : darkColor;
+
+                if (isBestTo) {
+                    squareColor = bestDestinationColor;
                 }
 
-                if (row == selectedRow && col == selectedCol) {
-                    squarePanel.setBorder(
-                            BorderFactory.createLineBorder(selectedColor, 4));
-                } else if (isLegalDestination(row, col)) {
-                    squarePanel.setBorder(
-                            BorderFactory.createLineBorder(legalMoveColor, 4));
-                }
+                JPanel squarePanel = new JPanel(new BorderLayout()) {
+                    @Override
+                    protected void paintComponent(Graphics g) {
+                        super.paintComponent(g);
+
+                        Graphics2D g2 = (Graphics2D) g.create();
+
+                        if (isSelected) {
+                            g2.setColor(selectedColor);
+                            g2.setStroke(new BasicStroke(4));
+                            g2.drawRect(2, 2, getWidth() - 5, getHeight() - 5);
+
+                        } else if (isBestFrom || isBestTo) {
+                            g2.setColor(bestMoveColor);
+                            g2.setStroke(new BasicStroke(5));
+                            g2.drawRect(3, 3, getWidth() - 7, getHeight() - 7);
+
+                        } else if (isLegal) {
+                            g2.setColor(legalMoveColor);
+                            g2.setStroke(new BasicStroke(4));
+                            g2.drawRect(2, 2, getWidth() - 5, getHeight() - 5);
+                        }
+
+                        g2.dispose();
+                    }
+                };
+
+                squarePanel.setBackground(squareColor);
+                squarePanel.setOpaque(true);
 
                 String piece = getPieceAt(row, col);
 
                 JLabel pieceLabel = new JLabel(piece, SwingConstants.CENTER);
                 pieceLabel.setFont(new Font("Segoe UI Symbol", Font.PLAIN, 42));
-                squarePanel.add(pieceLabel, BorderLayout.CENTER);
+                pieceLabel.setForeground(Color.BLACK);
+                pieceLabel.setOpaque(false);
 
-                int clickedRow = row;
-                int clickedCol = col;
+                squarePanel.add(pieceLabel, BorderLayout.CENTER);
 
                 squarePanel.addMouseListener(new MouseAdapter() {
                     @Override
                     public void mouseClicked(MouseEvent e) {
-                        handleClick(clickedRow, clickedCol);
+                        handleClick(currentRow, currentCol);
                     }
                 });
 
@@ -157,6 +292,7 @@ public class ChessBoard extends JPanel {
         squaresPanel.revalidate();
         squaresPanel.repaint();
     }
+
 
     private String getPieceAt(int row, int col) {
         Square square = getLibrarySquare(row, col);
@@ -320,6 +456,8 @@ public class ChessBoard extends JPanel {
         selectedCol = -1;
 
         moveHistory.setCaretPosition(moveHistory.getDocument().getLength());
+
+        analyzePosition();
     }
 
     private Move choosePromotionMove(Square to, Set<Move> legalMoves) {
@@ -415,5 +553,45 @@ public class ChessBoard extends JPanel {
         }
 
         statusLabel.setText(turn);
+    }
+
+    private class EvaluationBar extends JPanel {
+
+        private double evaluation;
+
+        public EvaluationBar() {
+            setPreferredSize(new Dimension(0, 22));
+            setMinimumSize(new Dimension(100, 22));
+        }
+
+        public void setEvaluation(double evaluation) {
+            this.evaluation = evaluation;
+            repaint();
+        }
+
+        @Override
+        protected void paintComponent(Graphics g) {
+            super.paintComponent(g);
+
+            int width = getWidth();
+            int height = getHeight();
+
+            double clampedEvaluation = Math.max(-10,
+                    Math.min(10, evaluation));
+
+            double whiteFraction =
+                    1.0 / (1.0 + Math.exp(-clampedEvaluation / 2.0));
+
+            int whiteWidth = (int) (width * whiteFraction);
+
+            g.setColor(Color.BLACK);
+            g.fillRect(0, 0, width, height);
+
+            g.setColor(Color.WHITE);
+            g.fillRect(0, 0, whiteWidth, height);
+
+            g.setColor(Color.GRAY);
+            g.drawRect(0, 0, width - 1, height - 1);
+        }
     }
 }
