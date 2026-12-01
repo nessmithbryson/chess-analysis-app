@@ -46,6 +46,7 @@ public class ChessBoard extends JPanel {
     private EvaluationBar evaluationBar;
     private JButton backButton;
 
+    // Initializes the chessboard, interface components, and starting analysis.
     public ChessBoard() {
         setLayout(new BorderLayout());
 
@@ -104,6 +105,7 @@ public class ChessBoard extends JPanel {
         SwingUtilities.invokeLater(this::analyzePosition);
     }
 
+    // Runs Stockfish in the background and updates the best move and evaluation.
     private void analyzePosition() {
         int currentVersion = ++analysisVersion;
         String fen = game.getFen();
@@ -167,6 +169,7 @@ public class ChessBoard extends JPanel {
         worker.execute();
     }
 
+    // Formats the evaluation score to display two decimal places.
     private String formatEvaluation(double evaluation) {
         if (evaluation > 0) {
             return "+" + String.format("%.2f", evaluation);
@@ -175,6 +178,7 @@ public class ChessBoard extends JPanel {
         return String.format("%.2f", evaluation);
     }
 
+    // Converts Stockfish's recommended move into board coordinates for highlighting.
     private void updateBestMoveHighlight(String bestMove) {
         if (bestMove == null || bestMove.length() < 4
                 || bestMove.equals("0000")) {
@@ -200,6 +204,7 @@ public class ChessBoard extends JPanel {
         }
     }
 
+    // Resets the coordinates used to highlight Stockfish's recommended move.
     private void clearBestMoveHighlight() {
         bestFromRow = -1;
         bestFromCol = -1;
@@ -207,6 +212,7 @@ public class ChessBoard extends JPanel {
         bestToCol = -1;
     }
 
+    // Converts Stockfish's score into White's perspective for the evaluation bar.
     private double getWhiteEvaluation(String evaluation, String fen) {
         try {
             double score;
@@ -230,6 +236,7 @@ public class ChessBoard extends JPanel {
         }
     }
 
+    // Rebuilds the board interface and displays pieces and move highlights.
     private void drawBoard() {
         squaresPanel.removeAll();
 
@@ -305,6 +312,7 @@ public class ChessBoard extends JPanel {
         squaresPanel.repaint();
     }
 
+    // Gets the chess piece on a board square and returns its Unicode symbol.
     private String getPieceAt(int row, int col) {
         Square square = getLibrarySquare(row, col);
         Piece piece = game.getPiece(square);
@@ -316,6 +324,7 @@ public class ChessBoard extends JPanel {
         return getUnicodePiece(piece.fenCharacter);
     }
 
+    // Maps the chess library's piece characters to displayable Unicode symbols.
     private String getUnicodePiece(char fenCharacter) {
         switch (fenCharacter) {
             case 'K':
@@ -347,10 +356,12 @@ public class ChessBoard extends JPanel {
         }
     }
 
+    // Converts the interface's row and column into the chess library's square.
     private Square getLibrarySquare(int row, int col) {
         return Square.fromName(getSquareName(row, col));
     }
 
+    // Converts board coordinates into standard chess notation, such as e4.
     private String getSquareName(int row, int col) {
         char file = (char) ('a' + col);
         int rank = 8 - row;
@@ -358,6 +369,7 @@ public class ChessBoard extends JPanel {
         return "" + file + rank;
     }
 
+    // Checks whether a destination square is legal for the currently selected piece.
     private boolean isLegalDestination(int row, int col) {
         if (selectedRow == -1) {
             return false;
@@ -377,6 +389,7 @@ public class ChessBoard extends JPanel {
         return false;
     }
 
+    // Handles board clicks, piece selection, and attempts to make legal moves.
     private void handleClick(int row, int col) {
 
         if (game.getGameResultType() != null) {
@@ -429,6 +442,7 @@ public class ChessBoard extends JPanel {
         drawBoard();
     }
 
+    // Records and executes a legal move, then refreshes the interface and analysis.
     private void makeMove(Square from, Square to, Set<Move> legalMoves) {
 
         Move chosenMove = null;
@@ -469,6 +483,7 @@ public class ChessBoard extends JPanel {
         analyzePosition();
     }
 
+    // Undoes the most recent move by rebuilding the game from the remaining moves.
     private void undoLastMove() {
 
         if (playedMoves.isEmpty()) {
@@ -514,6 +529,7 @@ public class ChessBoard extends JPanel {
         analyzePosition();
     }
 
+    // Rebuilds the move history display using the recorded chess notation.
     private void refreshMoveHistory() {
 
         moveHistory.setText("");
@@ -531,6 +547,7 @@ public class ChessBoard extends JPanel {
         moveHistory.setCaretPosition(moveHistory.getDocument().getLength());
     }
 
+    // Displays the promotion choices when a pawn reaches the opposite end of the board.
     private Move choosePromotionMove(Square to, Set<Move> legalMoves) {
 
         Move queenMove = null;
@@ -584,6 +601,7 @@ public class ChessBoard extends JPanel {
         return null;
     }
 
+    // Updates the display for whose turn it is, check, checkmate, or a draw.
     private void updateStatus() {
 
         ChessGameResultType result = game.getGameResultType();
@@ -626,6 +644,7 @@ public class ChessBoard extends JPanel {
         statusLabel.setText(turn);
     }
 
+    // Draws the evaluation bar to show the current advantage for White or Black.
     private class EvaluationBar extends JPanel {
 
         private double evaluation;
@@ -635,6 +654,7 @@ public class ChessBoard extends JPanel {
             setMinimumSize(new Dimension(100, 22));
         }
 
+        // Updates the evaluation value and redraws the bar.
         public void setEvaluation(double evaluation) {
             this.evaluation = evaluation;
             repaint();
