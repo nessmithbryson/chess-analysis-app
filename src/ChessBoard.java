@@ -1,8 +1,9 @@
-
 import javax.swing.*;
 import java.awt.*;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Set;
 
 import io.github.wolfraam.chessgame.ChessGame;
@@ -16,7 +17,10 @@ import io.github.wolfraam.chessgame.result.ChessGameResultType;
 
 public class ChessBoard extends JPanel {
 
-    private final ChessGame game = new ChessGame();
+    private ChessGame game = new ChessGame();
+
+    private final List<Move> playedMoves = new ArrayList<>();
+    private final List<String> playedNotations = new ArrayList<>();
 
     private int selectedRow = -1;
     private int selectedCol = -1;
@@ -40,6 +44,7 @@ public class ChessBoard extends JPanel {
     private JTextArea moveHistory;
     private JPanel squaresPanel;
     private EvaluationBar evaluationBar;
+    private JButton backButton;
 
     public ChessBoard() {
         setLayout(new BorderLayout());
@@ -53,6 +58,14 @@ public class ChessBoard extends JPanel {
         analysisLabel = new JLabel("Stockfish is analyzing...", SwingConstants.CENTER);
         analysisLabel.setFont(new Font("Arial", Font.PLAIN, 14));
         topPanel.add(analysisLabel, BorderLayout.CENTER);
+
+        backButton = new JButton("Back");
+        backButton.setEnabled(false);
+        backButton.addActionListener(e -> undoLastMove());
+
+        JPanel buttonPanel = new JPanel();
+        buttonPanel.add(backButton);
+        topPanel.add(buttonPanel, BorderLayout.SOUTH);
 
         evaluationBar = new EvaluationBar();
 
@@ -217,7 +230,6 @@ public class ChessBoard extends JPanel {
         }
     }
 
-
     private void drawBoard() {
         squaresPanel.removeAll();
 
@@ -292,7 +304,6 @@ public class ChessBoard extends JPanel {
         squaresPanel.revalidate();
         squaresPanel.repaint();
     }
-
 
     private String getPieceAt(int row, int col) {
         Square square = getLibrarySquare(row, col);
@@ -442,22 +453,82 @@ public class ChessBoard extends JPanel {
         }
 
         String notation = game.getNotation(NotationType.SAN, chosenMove);
-        int moveNumber = game.getMoves().size();
 
-        if (moveNumber % 2 == 0) {
-            moveHistory.append((moveNumber / 2 + 1) + ". " + notation + " ");
-        } else {
-            moveHistory.append(notation + "\n");
-        }
+        playedMoves.add(chosenMove);
+        playedNotations.add(notation);
 
         game.playMove(chosenMove);
 
         selectedRow = -1;
         selectedCol = -1;
 
-        moveHistory.setCaretPosition(moveHistory.getDocument().getLength());
+        backButton.setEnabled(true);
 
+        refreshMoveHistory();
+        updateStatus();
         analyzePosition();
+    }
+
+    private void undoLastMove() {
+
+        if (playedMoves.isEmpty()) {
+            return;
+        }
+
+        playedMoves.remove(playedMoves.size() - 1);
+        playedNotations.remove(playedNotations.size() - 1);
+
+        game = new ChessGame();
+
+        for (Move previousMove : playedMoves) {
+
+            Set<Move> legalMoves = game.getLegalMoves(previousMove.from);
+
+            Move matchingMove = null;
+
+            for (Move legalMove : legalMoves) {
+                if (legalMove.to.equals(previousMove.to)
+                        && legalMove.promotion == previousMove.promotion) {
+                    matchingMove = legalMove;
+                    break;
+                }
+            }
+
+            if (matchingMove == null) {
+                JOptionPane.showMessageDialog(this,
+                        "Could not restore the previous position.");
+                return;
+            }
+
+            game.playMove(matchingMove);
+        }
+
+        selectedRow = -1;
+        selectedCol = -1;
+
+        backButton.setEnabled(!playedMoves.isEmpty());
+
+        refreshMoveHistory();
+        updateStatus();
+        drawBoard();
+        analyzePosition();
+    }
+
+    private void refreshMoveHistory() {
+
+        moveHistory.setText("");
+
+        for (int i = 0; i < playedNotations.size(); i++) {
+
+            if (i % 2 == 0) {
+                moveHistory.append((i / 2 + 1) + ". "
+                        + playedNotations.get(i) + " ");
+            } else {
+                moveHistory.append(playedNotations.get(i) + "\n");
+            }
+        }
+
+        moveHistory.setCaretPosition(moveHistory.getDocument().getLength());
     }
 
     private Move choosePromotionMove(Square to, Set<Move> legalMoves) {
