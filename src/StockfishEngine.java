@@ -10,6 +10,7 @@ public class StockfishEngine {
     private BufferedReader reader;
     private BufferedWriter writer;
 
+    // Starts Stockfish and initializes communication using the UCI protocol.
     public StockfishEngine() throws IOException {
         String enginePath = "engine/stockfish-windows-x86-64-universal.exe";
 
@@ -31,12 +32,14 @@ public class StockfishEngine {
         waitForResponse("readyok");
     }
 
+    // Sends a command to Stockfish through the UCI protocol.
     private void sendCommand(String command) throws IOException {
         writer.write(command);
         writer.newLine();
         writer.flush();
     }
 
+    // Reads Stockfish's output until the expected response is received.
     private void waitForResponse(String expected) throws IOException {
         String line;
 
@@ -49,6 +52,7 @@ public class StockfishEngine {
         throw new IOException("Stockfish did not respond with " + expected);
     }
 
+    // Sends a chess position to Stockfish and retrieves its evaluation and best move.
     public AnalysisResult analyzePosition(String fen, int depth)
             throws IOException {
 
@@ -87,6 +91,7 @@ public class StockfishEngine {
         return new AnalysisResult(bestMove, evaluation);
     }
 
+    // Sends the quit command and closes the communication streams.
     public void close() throws IOException {
         if (process != null && process.isAlive()) {
             sendCommand("quit");
@@ -102,6 +107,7 @@ public class StockfishEngine {
         }
     }
 
+    // Stores the best move and evaluation returned by Stockfish.
     public static class AnalysisResult {
 
         private final String bestMove;
